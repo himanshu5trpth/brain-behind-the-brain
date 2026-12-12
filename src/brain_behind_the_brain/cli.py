@@ -13,6 +13,7 @@ from typing import Any
 
 from . import __version__
 from .engine import BrainWatchEngine, run_demo_scenario
+from .mcp_proxy import BrainWatchMCPProxy
 from .mcp_server import BrainWatchMCPServer
 from .policy import ActionIntent, CapabilityPolicy, PolicyMode, check_path_containment
 from .reports import render_dossier, render_mapping
@@ -118,6 +119,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("export", help="Export audit trail (defaults to jsonld when --format is text).")
     sub.add_parser("mcp", help="Start stdio MCP 2026 JSON-RPC 2.0 server.")
 
+    wrap_p = sub.add_parser(
+        "wrap",
+        help="Wrap a downstream MCP stdio server, gating every tools/call with check() and reconcile().",
+    )
+    wrap_p.add_argument("--actor", default="mcp-client", help="Actor identity recorded for wrapped tool calls.")
+    wrap_p.add_argument(
+        "downstream",
+        nargs=argparse.REMAINDER,
+        help="Downstream command to spawn, e.g. brainwatch wrap -- python -m my_mcp_server",
+    )
+
     host_p = sub.add_parser("install-host", help="Generate or install host MCP integration config.")
     host_p.add_argument("host", choices=["claude", "antigravity", "codex"], help="Target host platform.")
 
@@ -133,6 +145,24 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "mcp":
             server = BrainWatchMCPServer(workspace_root=args.workspace, db_path=args.db)
             return server.serve()
+
+        if args.command == "wrap":
+            downstream = list(args.downstream or [])
+            if downstream and downstream[0] == "--":
+                downstream = downstream[1:]
+            if not downstream:
+                print(
+                    "brainwatch wrap: missing downstream command, e.g. brainwatch wrap -- python -m my_mcp_server",
+                    file=sys.stderr,
+                )
+                return 2
+            proxy = BrainWatchMCPProxy(
+                downstream,
+                policy=_load_policy(args.config, args.workspace),
+                db_path=args.db,
+                actor=args.actor,
+            )
+            return proxy.serve()
 
         if args.command == "doctor":
             ws_real = os.path.realpath(args.workspace)

@@ -13,6 +13,7 @@ from .policy import (
     check_path_containment,
     sha256_bytes,
 )
+from .mcp_proxy import BrainWatchMCPProxy
 from .storage import AuditEvent, AuditStore, CircuitBreakerState
 
 __version__ = "0.1.0"
@@ -24,6 +25,7 @@ __all__ = [
     "AuditEvent",
     "AuditStore",
     "BrainWatchEngine",
+    "BrainWatchMCPProxy",
     "CapabilityPolicy",
     "CapabilityRule",
     "CapabilityToken",

@@ -126,7 +126,24 @@ Global flags: `--help`, `--version`, `--config <path>`, `--output <path>`, `--fo
 | `verify` | Verify SHA-256 hash-chain integrity in the audit database |
 | `export` | Export the audit trail (defaults to `jsonld`) |
 | `mcp` | Start the stdio MCP 2026 JSON-RPC 2.0 server |
+| `wrap` | Proxy any downstream MCP stdio server, gating every `tools/call` with `check()` and `reconcile()` |
 | `install-host` | Print MCP integration config for `claude`, `antigravity`, or `codex` |
+
+## Wrap any MCP server (`brainwatch wrap`)
+
+Point your MCP host at `brainwatch wrap` instead of the target server and every `tools/call` is gated without modifying that server:
+
+```bash
+brainwatch --workspace . --db .brainwatch/audit.db wrap --actor my-agent -- python -m my_mcp_server
+```
+
+MCP host config equivalent:
+
+```json
+{"mcpServers": {"guarded": {"command": "brainwatch", "args": ["--workspace", ".", "--db", ".brainwatch/audit.db", "wrap", "--", "python", "-m", "my_mcp_server"]}}}
+```
+
+`wrap` spawns the downstream command (its stderr is inherited, so stdout stays pure JSON-RPC), forwards non-`tools/call` traffic untouched, and for each `tools/call` it builds an `ActionIntent` (action = tool name, target = first path-like argument such as `path`/`target`/`uri`), runs `BrainWatchEngine.check()` before forwarding (denied calls are never sent downstream and return an `isError` result carrying the policy reason), then runs `BrainWatchEngine.reconcile()` against the post-call filesystem receipt before the downstream response is released to the client. Load a `--config` policy whose rules allowlist the downstream tool names you want to pass (set `require_approval: false` on passthrough rules, since the proxy has no approval-token channel and gates on the `check()` verdict).
 
 ## Testing
 
